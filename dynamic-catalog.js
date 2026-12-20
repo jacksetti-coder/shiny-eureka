@@ -32,13 +32,76 @@ async function onlinePlantMatches(name){
 function sourceField(v){return profileText(v)||profileText(v?.value)||profileText(v?.label)||profileText(v?.text)}
 function convertPlantSource(d,entry){if(!d||!entry||!validSlug(entry.slug))throw Error('Scheda non valida');let name=profileText(d.taxonomy?.sciName,180);if(!name||catalogNorm(name)!==catalogNorm(entry.scientificName))throw Error('La nomenclatura della scheda non coincide con l’indice');const c=d.citation||{},u=safeSourceURL(c.canonicalUrl);if(c.source!=='PlantSolve'||c.license!=='CC BY 4.0'||!u||new URL(u).origin!==PLANT_SOURCE||!new URL(u).pathname.startsWith('/plants/'))throw Error('Attribuzione della fonte non disponibile');let h=d.plantHero||{};return {...newProfile(name),common:profileText(d.commonName,180)||name,rank:profileText(d.taxonomy?.taxonType,180)||'Identificazione da confermare',family:profileText(d.taxonomy?.family||d.facts?.family,180),status:'provisional',retrievedAt:now(),lastReviewed:profileText(c.lastReviewed,100),license:'CC BY 4.0',sourceLanguage:'en',snapshotDate:profileText(entry.snapshotDate,100),aliases:(entry.aliases||[]).map(x=>profileText(x,180)).filter(Boolean).slice(0,30),sources:[['PlantSolve',u],['Licenza CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']],water:sourceField(h.water),light:sourceField(h.light),temp:sourceField(h.temperature),humidity:sourceField(h.humidity),substrate:sourceField(h.soil),feed:sourceField(h.fertilizer),repotting:sourceField(h.repottingFrequency),toxicity:sourceField(h.petSafety),attention:''}}
 async function fetchPlantProfile(entry){if(!validSlug(entry?.slug))throw Error('Identificatore non valido');return convertPlantSource(entry.detail,entry)}
-function attachProfileLookup(f,choose,selected){let panel=$('#profileLookupPanel'),species=f.elements.species,button=$('#profileLookup'),request=0,skipFor=null,loading=false;const current=()=>catalogNorm(species.value);const stillCurrent=(token,q)=>token===request&&current()===q&&$('#plantForm')===f;
-function reset(){request++;loading=false;skipFor=null;panel.innerHTML=''}
-function action(label,fn,alt=true){let b=document.createElement('button');b.type='button';b.textContent=label;if(alt)b.className='alt';b.onclick=fn;panel.appendChild(b)}
-function alternatives(q){action('Crea scheda da completare',()=>{if(current()!==q)return;let p=newProfile(species.value);choose(exactProfile(p.name)||p);panel.innerHTML='<p class="muted">Scheda da completare: verrà salvata nella libreria con la pianta.</p>'});action('Salva solo il nome',()=>{skipFor=q;panel.innerHTML='<p class="muted">Nessun profilo verrà aggiunto. Premi Salva pianta.</p>'})}
-function preview(c,q){panel.innerHTML='<div class="catalog-select"><strong>'+esc(c.name)+'</strong><p class="muted">'+esc(profileState(c))+'</p>'+profileBody(c)+'</div>';action('Conferma specie e usa scheda',()=>{if(current()!==q)return;choose(exactProfile(c.name)||c);panel.innerHTML='<p class="muted">Scheda selezionata. Premi Salva pianta.</p>'},false);alternatives(q)}
-async function lookup(){let q=current();if(!q){panel.textContent='Scrivi prima il nome della specie.';return}const token=++request;loading=true;panel.textContent='Ricerca della scheda…';let local=exactProfile(species.value);if(local){loading=false;preview(local,q);return}try{let entries=await onlinePlantMatches(species.value);if(!stillCurrent(token,q))return;loading=false;panel.innerHTML=entries.length?'<p>Conferma la specie corretta. I risultati sono proposte, non identificazioni certe.</p>':'<p>Nessuna corrispondenza nelle 148 schede consultabili. Prova il nome scientifico oppure aggiungi una scheda da completare.</p>';for(let entry of entries){action(entry.scientificName+' · '+(entry.commonName||entry.slug.replace(/-/g,' ')),async()=>{if(!stillCurrent(token,q))return;let detailToken=++request;loading=true;panel.textContent='Caricamento scheda…';try{let c=await fetchPlantProfile(entry);if(stillCurrent(detailToken,q)){loading=false;preview(c,q)}}catch(_){if(stillCurrent(detailToken,q)){loading=false;panel.innerHTML='<p class="warn">Scheda non disponibile o nomenclatura non coerente.</p>';alternatives(q)}}})}alternatives(q)}catch(_){if(stillCurrent(token,q)){loading=false;panel.innerHTML='<p class="warn">La copia della libreria non è stata caricata. Riapri o aggiorna l’app; puoi comunque salvare il nome o creare una scheda.</p>';alternatives(q)}}}
-button.onclick=()=>{let q=$('#catalogSearch');if(!current()&&q?.value.trim())species.value=q.value.trim();return lookup()};species.addEventListener('input',reset);
-return {async beforeSave(){if(selected()||!current()||skipFor===current())return true;if(!loading)await lookup();return false},reset};
+function attachProfileLookup(f,choose,selected){
+ let panel=$('#profileLookupPanel'),species=f.elements.species,button=$('#profileLookup'),request=0,skipFor=null,loading=false;
+ const current=()=>catalogNorm(species.value),stillCurrent=(token,q)=>token===request&&current()===q&&$('#plantForm')===f;
+ function reset(){request++;loading=false;skipFor=null;panel.innerHTML=''}
+ function action(label,fn,alt=true){let b=document.createElement('button');b.type='button';b.textContent=label;if(alt)b.className='alt';b.onclick=fn;panel.appendChild(b)}
+ function alternatives(q){
+  action('Crea scheda da completare',()=>{if(current()!==q)return;request++;loading=false;let p=newProfile(species.value);choose(exactProfile(p.name)||p);panel.innerHTML='<p class="muted">Scheda da completare: verrà salvata nella libreria con la pianta.</p>'});
+  action('Salva solo il nome',()=>{if(current()!==q)return;request++;loading=false;skipFor=q;panel.innerHTML='<p class="muted">Nessun profilo verrà aggiunto. Premi Salva pianta.</p>'});
+ }
+ function preview(c,q){
+  panel.innerHTML='<div class="catalog-select"><strong>'+esc(c.name)+'</strong><p class="muted">'+esc(profileState(c))+'</p>'+profileBody(c)+'</div>';
+  action(c.rank?.toLowerCase().startsWith('gruppo')?'Conferma profilo di gruppo':'Conferma specie e usa scheda',()=>{if(current()!==q)return;request++;loading=false;choose(exactProfile(c.name)||c);panel.innerHTML='<p class="muted">Scheda selezionata. Premi Salva pianta.</p>'},false);
+  alternatives(q);
+ }
+ function bundledAction(entry,q,token){
+  action(entry.scientificName+' · '+(entry.commonName||entry.slug.replace(/-/g,' '))+' · PlantSolve',async()=>{
+   if(!stillCurrent(token,q))return;
+   const detailToken=++request;loading=true;panel.textContent='Caricamento scheda…';
+   try{let c=await fetchPlantProfile(entry);if(stillCurrent(detailToken,q)){loading=false;preview(c,q)}}catch(_){if(stillCurrent(detailToken,q)){loading=false;panel.innerHTML='<p class="warn">Scheda non disponibile o nomenclatura non coerente.</p>';alternatives(q)}}
+  });
+ }
+ function linkList(name,wiki=[]){
+  let urls=[...wiki.map(w=>[w.title+' · Wikipedia',w.url]),['Cerca indicazioni orticole (RHS)','https://www.google.com/search?q='+encodeURIComponent(name+' site:rhs.org.uk')],['Cerca altre fonti botaniche','https://www.google.com/search?q='+encodeURIComponent(name+' coltivazione irrigazione')]];
+  let el=document.createElement('div');el.innerHTML='<p class="muted">Fonti da consultare separatamente (non importate come istruzioni):</p><ul class="source-links">'+urls.filter(x=>safeSourceURL(x[1])).map(([label,url])=>'<li><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a></li>').join('')+'</ul>';panel.appendChild(el);
+ }
+ async function lookupOpen(){
+  const q=current();if(!q)return;
+  const name=species.value.trim(),token=++request;loading=true;
+  panel.innerHTML='<p>Ricerca nelle fonti botaniche aperte…</p><p class="muted">Puoi comunque proseguire con una scheda manuale.</p>';alternatives(q);
+  let result;
+  try{result=await openBotanicalSearch(name)}catch(_){result={care:[],wiki:[],taxon:null,failed:3,count:0}}
+  if(!stillCurrent(token,q))return;
+  loading=false;
+  const t=result.taxon,corrected=t?exactProfile(t.name):null;
+  let bundle=[];
+  if(t&&!corrected){try{bundle=(await onlinePlantMatches(t.name)).filter(x=>catalogNorm(x.scientificName)===catalogNorm(t.name))}catch(_){}}
+  if(!stillCurrent(token,q))return;
+  panel.innerHTML='<p>'+((corrected||bundle.length||result.care.length||t)?'Conferma il profilo corretto. Nomi simili e gruppi non equivalgono a una specie.':'Nessuna corrispondenza botanica trovata.')+'</p>'+
+   (result.count?'<p class="muted">Plantfolio: '+result.count+' profili consultati (uso non commerciale, dati da verificare).</p>':'')+
+   (t?'<p class="muted">GBIF propone <strong>'+esc(t.name)+'</strong> ('+(t.matchType==='FUZZY'?'nome simile':'nome corrispondente')+').</p>':'')+
+   (result.failed?'<p class="warn">Una o più fonti non hanno risposto; puoi usare i risultati disponibili o completare la scheda manualmente.</p>':'');
+  if(corrected)action(corrected.name+' · Libreria PhytoLog',()=>{if(stillCurrent(token,q))preview(corrected,q)},false);
+  for(const entry of bundle)bundledAction(entry,q,token);
+  for(const entry of result.care){
+   if(corrected&&catalogNorm(entry.name)===catalogNorm(corrected.name))continue;
+   if(bundle.some(x=>catalogNorm(x.scientificName)===catalogNorm(entry.name)))continue;
+   action(entry.name+' · '+entry.common+' · Plantfolio',()=>{if(stillCurrent(token,q))preview(plantfolioProfile(entry,t,result.wiki),q)});
+  }
+  if(t&&!corrected&&!bundle.length&&!result.care.some(x=>!x.group&&catalogNorm(x.name)===catalogNorm(t.name)))action(t.name+' · GBIF (solo tassonomia, cura da completare)',()=>{if(stillCurrent(token,q))preview(taxonProfile(t,result.wiki),q)});
+  linkList(t?.name||name,result.wiki);alternatives(q);
+ }
+ async function lookup(){
+  const q=current();if(!q){panel.textContent='Scrivi prima il nome della specie.';return}
+  const token=++request;loading=true;panel.textContent='Ricerca della scheda…';
+  let local=exactProfile(species.value);
+  if(!local){
+   const aliases=allCatalog().filter(c=>[c.common,...c.aliases].some(x=>catalogNorm(x)===q));
+   if(aliases.length===1&&!(q.includes(' ')&&/^(gruppo|genere)/i.test(aliases[0].rank)))local=aliases[0];
+  }
+  if(local){loading=false;preview(local,q);return}
+  let entries=[];
+  try{entries=await onlinePlantMatches(species.value)}catch(_){}
+  if(!stillCurrent(token,q))return;
+  loading=false;
+  if(!entries.length)return lookupOpen();
+  panel.innerHTML='<p>Conferma il profilo corretto; le schede non sono identificazioni certe.</p>';
+  entries.forEach(entry=>bundledAction(entry,q,token));
+  action('Cerca anche tra le fonti aperte',lookupOpen);alternatives(q);
+ }
+ button.onclick=()=>{let q=$('#catalogSearch');if(!current()&&q?.value.trim())species.value=q.value.trim();return lookup()};species.addEventListener('input',reset);
+ return {async beforeSave(){if(selected()||!current()||skipFor===current())return true;if(!loading)await lookup();return false},reset};
 }
 function profileEdit(){let c=catalogById(active);if(!c?.shared){go('library');return}view.innerHTML=`<section><button class="alt" data-profile="${esc(c.id)}">Torna alla scheda</button><h2 style="margin-top:14px">Completa profilo condiviso</h2><p class="muted">Le modifiche valgono per tutte le piante associate. Non modificano lo storico né i promemoria individuali. L’identità della specie resta invariata.</p><form id="profileEditForm"><label>Specie</label><p><strong>${esc(c.name)}</strong></p><label>Nome comune</label><input name="common" maxlength="180" required value="${esc(c.common)}"><label>Famiglia</label><input name="family" maxlength="180" value="${esc(c.family)}">${PROFILE_FIELDS.map(([k,label])=>`<label>${esc(label)}</label><textarea name="${k}" maxlength="2000">${esc(c[k])}</textarea>`).join('')}<label>Fonte aggiuntiva (URL HTTPS, facoltativa)</label><input name="source" type="url" maxlength="2000" placeholder="https://..."><button>Salva profilo per la famiglia</button></form></section>`;let f=$('#profileEditForm');f.onsubmit=async e=>{e.preventDefault();let url=val(f,'source'),src=url?safeSourceURL(url):null;if(url&&!src)return alert('Inserisci un indirizzo HTTPS valido.');let n={...c,common:val(f,'common'),family:val(f,'family'),status:'manual',editedAt:now(),sources:[...c.sources]};for(let [k] of PROFILE_FIELDS)n[k]=val(f,k);if(src&&!n.sources.some(s=>s[1]===src)){if(n.sources.length>=20)return alert('Limite di fonti raggiunto.');n.sources.push(['Fonte indicata dalla famiglia',src])}if(!validSharedProfiles([n]))return alert('Controlla i campi del profilo.');if(await update(d=>{let i=d.profiles.findIndex(x=>x.id===c.id);if(i>=0)d.profiles[i]=n}))go('profile',c.id)}}
