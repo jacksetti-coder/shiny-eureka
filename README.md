@@ -1,4 +1,4 @@
-# PhytoLog v0.2 — archivio familiare privato
+# PhytoLog v0.2.1 — archivio familiare e libreria botanica
 
 **Prima di sovrascrivere v0.1:** aprire Backup ed esportare JSON da ciascun browser/dispositivo usato. Non caricare i backup su GitHub. Gli ID delle piante vengono preservati (quindi anche i vecchi QR) se si usa lo stesso indirizzo GitHub Pages.
 
@@ -25,3 +25,11 @@
 Prima di inserire dati reali: provare due browser con account diversi, aggiungere una pianta, verificare che compaia nell'altro, registrare una rilevazione e verificare autore e persistenza. Provare accesso senza account e con account non autorizzato: nessun dato deve apparire. Verificare RLS/permessi sul progetto effettivo. Testare anche la scansione fisica dei QR da iPhone.
 
 QR Code for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT license. The bundled source retains its original notices.
+
+## Libreria botanica (v0.2.1)
+
+- La libreria contiene 13 profili colturali iniziali in `catalog.js`, con nomi comuni, scientifici, termini di ricerca, livello tassonomico, criteri di irrigazione, luce, temperatura, umidità, substrato, fertilizzazione e fonti. I dati non documentati sono lasciati da verificare. Testi originali di sintesi, non copie delle schede esterne.
+- Cerca nella sezione Libreria, apri un profilo e aggiungi una pianta; oppure in Nuova/Modifica pianta cerca e seleziona un profilo. Le specie non disponibili restano inseribili manualmente. Le guide riferite a un genere/gruppo sono indicate come tali.
+- Il profilo è associato in modo esplicito tramite `catalogId` e si possono salvare `careNotes` individuali. Cambiare il nome scientifico manualmente scollega il profilo per evitare attribuzioni errate. ID/QR, registri e archivio JSON v1 rimangono invariati; nessuna migrazione SQL.
+- Il catalogo è un file statico, non interroga automaticamente database esterni e non riconosce le foto. Nuovi profili si aggiungono con future revisioni in `catalog.js`. Il primo algoritmo adattativo della v0.2 non viene modificato; il campo qualitativo `waterClass` è una base da validare per il successivo sviluppo, non impone scadenze.
+- Aggiornare la cache Service Worker quando varia il catalogo o il codice e testare ricerca, associazione, aggiornamento di una pianta v0.2 e gestione manuale prima di pubblicare.
